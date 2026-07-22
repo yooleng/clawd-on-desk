@@ -45,6 +45,10 @@ describe("session HUD geometry", () => {
       getHudWidth(true, true, true),
       constants.HUD_WIDTH_LABELS + constants.HUD_CONTEXT_USAGE_WIDTH_BUMP
     );
+    assert.strictEqual(
+      getHudWidth(false, false, false, true),
+      constants.HUD_WIDTH_LABELS + constants.HUD_CONTEXT_USAGE_WIDTH_BUMP
+    );
 
     const result = computeSessionHudBounds({
       hitRect: { left: 10, top: 80, right: 90, bottom: 160 },
@@ -346,14 +350,22 @@ describe("session HUD layout", () => {
     assert.strictEqual(rowCount, 0);
   });
 
-  it("computeHudHeight multiplies row count by row height", () => {
+  it("computes row-only and account-usage HUD heights from the same geometry constants", () => {
     assert.strictEqual(
       computeHudHeight(3),
       constants.HUD_ROW_HEIGHT * 3
+        + constants.HUD_INNER_PADDING_Y
         + constants.HUD_BORDER_Y
     );
-    assert.strictEqual(computeHudHeight(0), constants.HUD_ROW_HEIGHT);
-    assert.strictEqual(computeHudHeight(-1), constants.HUD_ROW_HEIGHT);
+    assert.strictEqual(
+      computeHudHeight(3, { accountUsageVisible: true }),
+      computeHudHeight(3) + constants.HUD_ACCOUNT_USAGE_HEIGHT
+    );
+    assert.strictEqual(
+      computeHudHeight(0),
+      constants.HUD_ROW_HEIGHT + constants.HUD_INNER_PADDING_Y + constants.HUD_BORDER_Y
+    );
+    assert.strictEqual(computeHudHeight(-1), computeHudHeight(0));
   });
 });
 

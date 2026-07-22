@@ -16,6 +16,7 @@
     "sessionHudShowStateLabels",
     "sessionHudShowElapsed",
     "sessionHudShowContextUsage",
+    "sessionHudShowAccountUsage",
     "sessionHudCleanupDetached",
     "allowEdgePinning",
     "disableMiniMode",
@@ -56,6 +57,7 @@
     "sessionHudShowStateLabels",
     "sessionHudShowElapsed",
     "sessionHudShowContextUsage",
+    "sessionHudShowAccountUsage",
     "sessionHudCleanupDetached",
   ];
   const SESSION_HUD_SUMMARY_KEYS = new Set([
@@ -63,6 +65,7 @@
     "sessionHudShowStateLabels",
     "sessionHudShowElapsed",
     "sessionHudShowContextUsage",
+    "sessionHudShowAccountUsage",
     "sessionHudCleanupDetached",
   ]);
   const BUBBLE_SECONDS_AUTO_COMMIT_DELAY_MS = 600;
@@ -475,6 +478,12 @@
         disabled: !sessionHudControlsEnabled,
       }),
       helpers.buildSwitchRow({
+        key: "sessionHudShowAccountUsage",
+        labelKey: "rowSessionHudAccountUsage",
+        descKey: "rowSessionHudAccountUsageDesc",
+        disabled: !sessionHudControlsEnabled,
+      }),
+      helpers.buildSwitchRow({
         key: "sessionHudCleanupDetached",
         labelKey: "rowSessionHudCleanupDetached",
         descKey: "rowSessionHudCleanupDetachedDesc",
@@ -522,6 +531,13 @@
             snapshot.sessionHudShowContextUsage !== false ? onLabel : offLabel
           ),
           accent: snapshot.sessionHudShowContextUsage !== false,
+        });
+        items.push({
+          text: t("sessionHudSummaryAccountUsage").replace(
+            "{state}",
+            snapshot.sessionHudShowAccountUsage !== false ? onLabel : offLabel
+          ),
+          accent: snapshot.sessionHudShowAccountUsage !== false,
         });
         items.push({
           text: t("sessionHudSummaryCleanup").replace(

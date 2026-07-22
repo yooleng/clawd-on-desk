@@ -127,6 +127,8 @@ const { WIN_TOPMOST_LEVEL } = createTopmostRuntime;
 const createThemeFadeSequencer = require("./theme-fade-sequencer");
 const createThemeRuntime = require("./theme-runtime");
 const createAgentRuntimeMain = require("./agent-runtime-main");
+const CodexAccountUsageMonitor = require("./codex-account-usage-monitor");
+const { normalizeClaudeAccountUsage, selectFreshestQuotaForDisplay } = require("./account-usage");
 const createFloatingWindowRuntime = require("./floating-window-runtime");
 const createPetWindowRuntime = require("./pet-window-runtime");
 const createMacHideController = require("./mac-hide");
@@ -350,6 +352,7 @@ function _restartClawdNow() {
 let shortcutRuntime = null;
 let themeRuntime = null;
 let agentRuntime = null;
+let codexAccountUsageMonitor = null;
 let systemWakeRecovery = null;
 let floatingWindowRuntime = null;
 let codexPetMain = null;
@@ -910,6 +913,7 @@ let sessionHudEnabled = _settingsController.get("sessionHudEnabled");
 let sessionHudShowStateLabels = _settingsController.get("sessionHudShowStateLabels");
 let sessionHudShowElapsed = _settingsController.get("sessionHudShowElapsed");
 let sessionHudShowContextUsage = _settingsController.get("sessionHudShowContextUsage");
+let sessionHudShowAccountUsage = _settingsController.get("sessionHudShowAccountUsage");
 let sessionHudCleanupDetached = _settingsController.get("sessionHudCleanupDetached");
 let sessionHudPinned = _settingsController.get("sessionHudPinned");
 let sessionStaleMs = _settingsController.get("sessionStaleMs");
@@ -1590,7 +1594,7 @@ const _stateCtx = {
   broadcastSessionSnapshot: (snapshot) => {
     reconcilePowerSaveBlocker();
     broadcastDashboardSessionSnapshot(snapshot);
-    broadcastSessionHudSnapshot(snapshot);
+    broadcastSessionHudSnapshot(buildHudSnapshot(snapshot));
     repositionFloatingBubbles();
     // R1a: best-effort completion notifications. Must never throw or block the
     // broadcast — the companion computes synchronously and fires sends async.
@@ -1938,6 +1942,17 @@ const _tutorial = require("./tutorial")({
   ),
 });
 
+function buildHudSnapshot(snapshot = _state.buildSessionSnapshot()) {
+  const claudeQuota = selectFreshestQuotaForDisplay(snapshot && snapshot.sessions, "claude-code", "claudeQuota");
+  return {
+    ...snapshot,
+    accountUsage: {
+      codex: codexAccountUsageMonitor ? codexAccountUsageMonitor.getUsage() : null,
+      claude: normalizeClaudeAccountUsage(claudeQuota),
+    },
+  };
+}
+
 const _sessionHud = require("./session-hud")({
   get win() { return win; },
   get petHidden() { return petWindowRuntime.isPetHidden(); },
@@ -1945,11 +1960,12 @@ const _sessionHud = require("./session-hud")({
   get sessionHudShowStateLabels() { return sessionHudShowStateLabels; },
   get sessionHudShowElapsed() { return sessionHudShowElapsed; },
   get sessionHudShowContextUsage() { return sessionHudShowContextUsage; },
+  get sessionHudShowAccountUsage() { return sessionHudShowAccountUsage; },
   get sessionHudPinned() { return sessionHudPinned; },
   get lowPowerIdleMode() { return lowPowerIdleMode; },
   getMiniMode: () => _mini.getMiniMode(),
   getMiniTransitioning: () => _mini.getMiniTransitioning(),
-  getSessionSnapshot: () => _state.buildSessionSnapshot(),
+  getSessionSnapshot: () => buildHudSnapshot(),
   getI18n: () => getDashboardI18nPayload(),
   getPetWindowBounds,
   getHitRectScreen,
@@ -1966,6 +1982,17 @@ broadcastSessionHudSnapshot = _sessionHud.broadcastSessionSnapshot;
 sendSessionHudI18n = _sessionHud.sendI18n;
 getSessionHudReservedOffset = _sessionHud.getHudReservedOffset;
 getSessionHudWindow = _sessionHud.getWindow;
+
+codexAccountUsageMonitor = new CodexAccountUsageMonitor({
+  isCodexInstalled: () => _shouldSyncAgentIntegration(_settingsController.getSnapshot(), "codex"),
+  isCodexEnabled: () => _isAgentEnabled(_settingsController.getSnapshot(), "codex"),
+  onUsageChange: () => {
+    syncSessionHudVisibility(buildHudSnapshot());
+    repositionFloatingBubbles();
+  },
+  logWarn: (...args) => console.warn(...args),
+});
+_settingsController.subscribeKey("agents", () => codexAccountUsageMonitor.refreshEligibility());
 
 agentRuntime = createAgentRuntimeMain({
   getServer: () => _server,
@@ -3253,6 +3280,7 @@ const SETTINGS_MIRROR_SETTERS = {
   sessionHudShowStateLabels: (v) => { sessionHudShowStateLabels = v; },
   sessionHudShowElapsed: (v) => { sessionHudShowElapsed = v; },
   sessionHudShowContextUsage: (v) => { sessionHudShowContextUsage = v; },
+  sessionHudShowAccountUsage: (v) => { sessionHudShowAccountUsage = v; },
   sessionHudCleanupDetached: (v) => { sessionHudCleanupDetached = v; },
   sessionHudPinned: (v) => { sessionHudPinned = v; },
   sessionStaleMs: (v) => { sessionStaleMs = v; }, workingStaleMs: (v) => { workingStaleMs = v; },
@@ -4159,6 +4187,7 @@ if (!gotTheLock) {
     // agent-gate snapshot — a user who disabled Codex at last shutdown
     // shouldn't see its file watcher spin up on the next launch.
     agentRuntime.startCodexLogMonitor();
+    codexAccountUsageMonitor.start();
 
     // Auto-install VS Code/Cursor terminal-focus extension
     try { installTerminalFocusExtension(); } catch (err) {
@@ -4203,6 +4232,7 @@ if (!gotTheLock) {
     _mini.cleanup();
     if (macHideController) macHideController.stop();
     _sessionHud.cleanup();
+    if (codexAccountUsageMonitor) codexAccountUsageMonitor.stop();
     agentRuntime.cleanup();
     topmostRuntime.cleanup();
     themeRuntime.cleanup();
