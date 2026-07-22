@@ -23,6 +23,12 @@ describe("validator helpers", () => {
     assert.strictEqual(v(null).status, "error");
   });
 
+  it("validates the Session HUD account-usage switch as a boolean", () => {
+    assert.strictEqual(updateRegistry.sessionHudShowAccountUsage(true).status, "ok");
+    assert.strictEqual(updateRegistry.sessionHudShowAccountUsage(false).status, "ok");
+    assert.strictEqual(updateRegistry.sessionHudShowAccountUsage("true").status, "error");
+  });
+
   it("requireFiniteNumber rejects NaN/Infinity", () => {
     const v = requireFiniteNumber("x");
     assert.strictEqual(v(0).status, "ok");

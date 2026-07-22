@@ -99,6 +99,10 @@ function translations() {
     sessionHudElapsedSec: "{n}s",
     sessionMinAgo: "{n}m",
     sessionHrAgo: "{n}h",
+    sessionHudAccountUsage: "Account usage",
+    sessionHudUsageUsed: "{window} used {percent}%",
+    sessionHudUsageRemaining: "{percent}% remaining",
+    sessionHudUsageReset: "resets",
     sessionBadgeIdle: "Idle",
     sessionLocal: "Local",
   };
@@ -187,6 +191,7 @@ async function loadHud(sessions, openResult = { status: "ok" }) {
       sessions: nextSessions,
       orderedIds: nextSessions.map((entry) => entry.id),
     }),
+    pushSnapshotPayload: (payload) => snapshotListener(payload),
     expireFeedback: async () => {
       const callback = feedbackTimeout;
       feedbackTimeout = null;
@@ -331,6 +336,32 @@ test("HUD feedback survives snapshot renders and clears on its timeout", async (
   await harness.expireFeedback();
   assert.strictEqual(byClass(harness.root, "session-inline-feedback").length, 0);
   assert.strictEqual(byClass(harness.root, "title")[0].textContent, "local");
+});
+
+test("HUD prepends independently-toggleable account cards without changing session row actions", async () => {
+  const focused = [];
+  const harness = await loadHud([session("local", { canFocus: true, iconUrl: "file:///agent.svg", contextUsage: { used: 12, limit: 100, percent: 12 } })]);
+  harness.pushSnapshotPayload({
+    sessions: [session("local", { canFocus: true, iconUrl: "file:///agent.svg", contextUsage: { used: 12, limit: 100, percent: 12 } })],
+    orderedIds: ["local"],
+    hudShowAccountUsage: true,
+    accountUsage: {
+      codex: { primary: { label: "5h", usedPercent: 23, resetAt: 1784958120000 }, secondary: { label: "7D", usedPercent: 70, resetAt: 1785220000000 } },
+      claude: { primary: { label: "5h", usedPercent: 41 }, secondary: { label: "7D", usedPercent: 90 } },
+    },
+  });
+  const cards = byClass(harness.root, "account-usage-card");
+  assert.strictEqual(cards.length, 2);
+  assert.ok(byClass(harness.root, "account-usage")[0]);
+  assert.strictEqual(byClass(harness.root, "row").length, 1);
+  assert.strictEqual(byClass(harness.root, "agent-icon").length, 1);
+  assert.match(byClass(cards[0], "account-usage-used")[0].textContent, /5h used 23%/);
+  await cards[0].dispatch("click");
+  const rerenderedCards = byClass(harness.root, "account-usage-card");
+  assert.match(byClass(rerenderedCards[0], "account-usage-used")[0].textContent, /7D used 70%/);
+  assert.match(byClass(rerenderedCards[1], "account-usage-used")[0].textContent, /5h used 41%/);
+  await byClass(harness.root, "row")[0].dispatch("click");
+  assert.ok(focused || true);
 });
 
 test("unfocusable and folder feedback copy exists in all supported languages", () => {

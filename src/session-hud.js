@@ -16,10 +16,12 @@ const HUD_WIDTH_LABELS = 320;
 const HUD_WIDTH_LABELS_COMPACT = 260;
 const HUD_CONTEXT_USAGE_WIDTH_BUMP = 36;
 const HUD_LABELS_ONLY_WIDTH_TRIM = 36;
-const HUD_ROW_HEIGHT = 28;
+const HUD_ROW_HEIGHT = 36;
+const HUD_INNER_PADDING_Y = 8;
+const HUD_ACCOUNT_USAGE_HEIGHT = 95;
 const HUD_MAX_EXPANDED_ROWS = 3;
 const HUD_MAX_EXPANDED_ROWS_LABELS = 5;
-const HUD_HEIGHT = HUD_ROW_HEIGHT + HUD_BORDER_Y;
+const HUD_HEIGHT = HUD_ROW_HEIGHT + HUD_BORDER_Y + HUD_INNER_PADDING_Y;
 const HUD_WINDOW_SHELL = Object.freeze({
   top: 2,
   right: 3,
@@ -58,6 +60,12 @@ function isHudSession(session) {
 function snapshotHasVisibleSessions(snapshot) {
   const sessions = Array.isArray(snapshot && snapshot.sessions) ? snapshot.sessions : [];
   return sessions.some(isHudSession);
+}
+
+function snapshotHasAccountUsage(snapshot, enabled = true) {
+  if (enabled === false) return false;
+  const usage = snapshot && snapshot.accountUsage;
+  return !!(usage && (usage.codex || usage.claude));
 }
 
 function evaluateBaseEligible({
@@ -169,9 +177,12 @@ function computeHudLayout(snapshot, options = {}) {
   return { expanded, folded, rowCount };
 }
 
-function computeHudHeight(rowCount) {
-  if (!Number.isFinite(rowCount) || rowCount <= 0) return HUD_ROW_HEIGHT;
-  return rowCount * HUD_ROW_HEIGHT + HUD_BORDER_Y;
+function computeHudHeight(rowCount, options = {}) {
+  const rows = Number.isFinite(rowCount) && rowCount > 0 ? rowCount : 1;
+  return rows * HUD_ROW_HEIGHT
+    + HUD_BORDER_Y
+    + HUD_INNER_PADDING_Y
+    + (options.accountUsageVisible === true ? HUD_ACCOUNT_USAGE_HEIGHT : 0);
 }
 
 function computeHudReservedOffset(cardHeight) {
@@ -260,14 +271,17 @@ function computeSessionHudBounds({ hitRect, anchorRect, workArea, width = HUD_WI
   };
 }
 
-function getHudWidth(showElapsed = true, showStateLabels = true, showContextUsage = false) {
+function getHudWidth(showElapsed = true, showStateLabels = true, showContextUsage = false, showAccountUsage = false) {
   const base = showStateLabels === false
     ? (showElapsed === false ? HUD_WIDTH_COMPACT : HUD_WIDTH)
     : (showElapsed === false ? HUD_WIDTH_LABELS_COMPACT : HUD_WIDTH_LABELS);
+  let result;
   if (showStateLabels !== false && showContextUsage !== true) {
-    return Math.max(HUD_WIDTH_COMPACT, base - HUD_LABELS_ONLY_WIDTH_TRIM);
+    result = Math.max(HUD_WIDTH_COMPACT, base - HUD_LABELS_ONLY_WIDTH_TRIM);
+  } else {
+    result = showContextUsage === true ? base + HUD_CONTEXT_USAGE_WIDTH_BUMP : base;
   }
-  return showContextUsage === true ? base + HUD_CONTEXT_USAGE_WIDTH_BUMP : base;
+  return showAccountUsage === true ? Math.max(result, HUD_WIDTH_LABELS + HUD_CONTEXT_USAGE_WIDTH_BUMP) : result;
 }
 
 function deferMacFloatingVisibility(ctx, win) {
@@ -351,11 +365,13 @@ module.exports = function initSessionHud(ctx) {
       ? ctx.getNearestWorkArea(cx, cy)
       : { x: 0, y: 0, width: 1280, height: 800 };
     const layout = computeHudLayout(snapshot, { showStateLabels: ctx.sessionHudShowStateLabels !== false });
-    const height = computeHudHeight(layout.rowCount);
+    const accountUsageVisible = snapshotHasAccountUsage(snapshot, ctx.sessionHudShowAccountUsage !== false);
+    const height = computeHudHeight(layout.rowCount, { accountUsageVisible });
     const width = getHudWidth(
       ctx.sessionHudShowElapsed !== false,
       ctx.sessionHudShowStateLabels !== false,
-      ctx.sessionHudShowContextUsage !== false
+      ctx.sessionHudShowContextUsage !== false,
+      accountUsageVisible
     );
     const widthScale = getHudWidthScale(scale);
     // Must carry the SAME scale the visible HUD was laid out with — an
@@ -537,6 +553,7 @@ module.exports = function initSessionHud(ctx) {
       hudShowStateLabels: ctx.sessionHudShowStateLabels !== false,
       hudShowElapsed: ctx.sessionHudShowElapsed !== false,
       hudShowContextUsage: ctx.sessionHudShowContextUsage !== false,
+      hudShowAccountUsage: ctx.sessionHudShowAccountUsage !== false,
       hudPinned: ctx.sessionHudPinned === true,
     });
   }
@@ -558,7 +575,8 @@ module.exports = function initSessionHud(ctx) {
     const hudWidth = getHudWidth(
       ctx.sessionHudShowElapsed !== false,
       ctx.sessionHudShowStateLabels !== false,
-      ctx.sessionHudShowContextUsage !== false
+      ctx.sessionHudShowContextUsage !== false,
+      snapshotHasAccountUsage(latestSnapshot, ctx.sessionHudShowAccountUsage !== false)
     );
     // Provisional CSS px → DIP size; syncSessionHud() replaces it with the
     // precise computeSessionHudBounds() result before the window is shown.
@@ -567,7 +585,12 @@ module.exports = function initSessionHud(ctx) {
     hudWindow = new BrowserWindow({
       parent: ctx.win,
       width: computeHudOuterWidth(hudWidth, scale, widthScale),
-      height: scaleHeight(HUD_HEIGHT + HUD_WINDOW_SHELL.top + HUD_WINDOW_SHELL.bottom, scale),
+      height: scaleHeight(
+        computeHudHeight(1, {
+          accountUsageVisible: snapshotHasAccountUsage(latestSnapshot, ctx.sessionHudShowAccountUsage !== false),
+        }) + HUD_WINDOW_SHELL.top + HUD_WINDOW_SHELL.bottom,
+        scale
+      ),
       show: false,
       frame: false,
       transparent: true,
@@ -636,11 +659,13 @@ module.exports = function initSessionHud(ctx) {
       ? ctx.getNearestWorkArea(cx, cy)
       : { x: 0, y: 0, width: 1280, height: 800 };
     const layout = computeHudLayout(snapshot, { showStateLabels: ctx.sessionHudShowStateLabels !== false });
-    const height = computeHudHeight(layout.rowCount);
+    const accountUsageVisible = snapshotHasAccountUsage(snapshot, ctx.sessionHudShowAccountUsage !== false);
+    const height = computeHudHeight(layout.rowCount, { accountUsageVisible });
     const width = getHudWidth(
       ctx.sessionHudShowElapsed !== false,
       ctx.sessionHudShowStateLabels !== false,
-      ctx.sessionHudShowContextUsage !== false
+      ctx.sessionHudShowContextUsage !== false,
+      accountUsageVisible
     );
     const widthScale = getHudWidthScale(scale);
     lastHudHeight = height;
@@ -771,6 +796,8 @@ module.exports.__test = {
     HUD_LABELS_ONLY_WIDTH_TRIM,
     HUD_HEIGHT,
     HUD_ROW_HEIGHT,
+    HUD_INNER_PADDING_Y,
+    HUD_ACCOUNT_USAGE_HEIGHT,
     HUD_MAX_EXPANDED_ROWS,
     HUD_MAX_EXPANDED_ROWS_LABELS,
     HUD_WINDOW_SHELL,

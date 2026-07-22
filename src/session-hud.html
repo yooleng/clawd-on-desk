@@ -8,11 +8,11 @@
 * { box-sizing: border-box; }
 
 :root {
-  --hud-bg: rgba(255, 255, 255, 0.88);
-  --hud-border: rgba(0, 0, 0, 0.12);
-  --text: #242427;
-  --text-muted: #6b6b70;
-  --shadow: rgba(0, 0, 0, 0.16);
+  --hud-bg: rgba(38, 40, 49, 0.91);
+  --hud-border: rgba(255, 255, 255, 0.12);
+  --text: #f4f4f5;
+  --text-muted: #b2b7c5;
+  --shadow: rgba(0, 0, 0, 0.34);
   --running: #16a34a;
   --done: #2563eb;
   --interrupted: #d97706;
@@ -56,6 +56,7 @@ body { padding: 2px 3px 8px; }
   box-shadow: 0 8px 18px -12px var(--shadow), 0 2px 4px rgba(0, 0, 0, 0.10);
   overflow: hidden;
   position: relative;
+  padding: 4px;
 }
 
 .hud.has-pin .row {
@@ -98,9 +99,75 @@ body { padding: 2px 3px 8px; }
   }
 }
 
+.account-usage {
+  height: 95px;
+  flex: 0 0 95px;
+  min-height: 0;
+}
+
+.account-usage-heading {
+  height: 16px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #c8cede;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  padding-right: 20px;
+}
+
+.account-usage-heading-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a78bfa;
+}
+
+.account-usage-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.account-usage-cards:has(.account-usage-card:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.account-usage-card {
+  min-width: 0;
+  height: 68px;
+  border: 1px solid;
+  border-radius: 8px;
+  padding: 7px 8px;
+  color: var(--text);
+  text-align: left;
+  background: rgba(255, 255, 255, 0.055);
+  cursor: pointer;
+  transition: transform 110ms ease, filter 110ms ease, box-shadow 110ms ease;
+}
+.account-usage-card:hover { transform: translateY(-1px); filter: brightness(1.08); box-shadow: 0 6px 14px rgba(0,0,0,.16); }
+.account-usage-card:active { transform: scale(.992); }
+.account-usage-codex { border-color: rgba(96, 165, 250, .72); background: rgba(59, 130, 246, .14); }
+.account-usage-claude { border-color: rgba(251, 146, 60, .76); background: rgba(249, 115, 22, .15); }
+.account-usage-card-header, .account-usage-card-footer { display: flex; align-items: center; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.account-usage-provider { font-size: 12px; font-weight: 700; }
+.account-usage-used { font-size: 11px; font-weight: 500; color: #e5e7eb; }
+.account-usage-track { display: block; height: 4px; margin: 8px 0 6px; border-radius: 99px; overflow: hidden; background: rgba(255,255,255,.16); }
+.account-usage-fill { display: block; height: 100%; border-radius: inherit; }
+.usage-allowance-good { background: #34d399; }
+.usage-allowance-warning { background: #facc15; }
+.usage-allowance-danger { background: #fb7185; }
+.account-usage-card-footer { justify-content: flex-start; font-size: 10px; color: #c8cede; }
+.account-usage-remaining { font-weight: 700; }
+.account-usage-reset { overflow: hidden; text-overflow: ellipsis; }
+.account-usage-divider { height: 1px; margin-top: 6px; background: rgba(255,255,255,.11); }
+
 .row {
-  height: 28px;
-  flex: 0 0 28px;
+  height: 36px;
+  flex: 0 0 36px;
   display: flex;
   align-items: center;
   gap: 8px;

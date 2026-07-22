@@ -201,6 +201,7 @@ function createSettingsEffectRouter(options = {}) {
       || "sessionHudShowStateLabels" in changes
       || "sessionHudShowElapsed" in changes
       || "sessionHudShowContextUsage" in changes
+      || "sessionHudShowAccountUsage" in changes
     ) {
       try {
         syncSessionHudVisibility();

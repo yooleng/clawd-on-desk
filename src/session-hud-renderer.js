@@ -8,7 +8,7 @@ const HUD_TITLE_MAX_UNITS = 15;
 const RECENT_DONE_UNREAD_MS = 60 * 1000;
 const SESSION_ACTION_FEEDBACK_MS = 4000;
 
-let snapshot = { sessions: [], orderedIds: [], hudTotalNonIdle: 0, hudLastTitle: null, hudShowStateLabels: true, hudShowElapsed: true, hudShowContextUsage: true, hudPinned: false };
+let snapshot = { sessions: [], orderedIds: [], hudTotalNonIdle: 0, hudLastTitle: null, hudShowStateLabels: true, hudShowElapsed: true, hudShowContextUsage: true, hudShowAccountUsage: true, hudPinned: false };
 let i18nPayload = { lang: "en", translations: {} };
 
 const unreadSessions = new Set();
@@ -16,6 +16,7 @@ const prevBadges = new Map();
 const pendingFolderSessions = new Set();
 let sessionActionFeedback = null;
 let sessionActionFeedbackTimer = null;
+const usageWindowByProvider = new Map();
 
 const hudEl = document.getElementById("hud");
 
@@ -242,6 +243,117 @@ function openFolderFailureText(result) {
   return t("sessionOpenFolderUnavailable");
 }
 
+function accountUsageWindow(provider, usage) {
+  if (!usage || typeof usage !== "object") return null;
+  const selected = usageWindowByProvider.get(provider) || "primary";
+  return usage[selected] || usage.primary || usage.secondary || null;
+}
+
+function usageAllowanceClass(usedPercent) {
+  const remaining = 100 - Math.max(0, Math.min(100, Number(usedPercent) || 0));
+  if (remaining <= 15) return "usage-allowance-danger";
+  if (remaining <= 40) return "usage-allowance-warning";
+  return "usage-allowance-good";
+}
+
+function formatUsageReset(resetAt) {
+  const instant = Number(resetAt);
+  if (!Number.isFinite(instant)) return "";
+  const lang = (i18nPayload && i18nPayload.lang) || "en";
+  try {
+    const locale = lang === "ko" ? "ko-KR" : lang;
+    const value = new Intl.DateTimeFormat(locale, {
+      year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit",
+    }).format(instant).replace(/,/g, "");
+    return `${value} ${t("sessionHudUsageReset")}`;
+  } catch (_err) {
+    return "";
+  }
+}
+
+function createAccountUsageCard(provider, usage) {
+  const active = accountUsageWindow(provider, usage);
+  if (!active) return null;
+  const card = document.createElement("button");
+  card.type = "button";
+  card.className = `account-usage-card account-usage-${provider}`;
+  const used = Math.max(0, Math.min(100, Math.round(Number(active.usedPercent) || 0)));
+  const remaining = 100 - used;
+
+  const header = document.createElement("span");
+  header.className = "account-usage-card-header";
+  const name = document.createElement("span");
+  name.className = "account-usage-provider";
+  name.textContent = provider === "codex" ? "Codex" : "Claude";
+  const usedLabel = document.createElement("span");
+  usedLabel.className = "account-usage-used";
+  usedLabel.textContent = t("sessionHudUsageUsed")
+    .replace("{window}", active.label || "")
+    .replace("{percent}", used);
+  header.appendChild(name);
+  header.appendChild(usedLabel);
+  card.appendChild(header);
+
+  const bar = document.createElement("span");
+  bar.className = "account-usage-track";
+  const fill = document.createElement("span");
+  fill.className = `account-usage-fill ${usageAllowanceClass(used)}`;
+  fill.style.width = `${remaining}%`;
+  bar.appendChild(fill);
+  card.appendChild(bar);
+
+  const footer = document.createElement("span");
+  footer.className = "account-usage-card-footer";
+  const remainingLabel = document.createElement("span");
+  remainingLabel.className = "account-usage-remaining";
+  remainingLabel.textContent = t("sessionHudUsageRemaining").replace("{percent}", remaining);
+  footer.appendChild(remainingLabel);
+  const reset = formatUsageReset(active.resetAt);
+  if (reset) {
+    const resetLabel = document.createElement("span");
+    resetLabel.className = "account-usage-reset";
+    resetLabel.textContent = reset;
+    footer.appendChild(resetLabel);
+  }
+  card.appendChild(footer);
+  card.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const current = usageWindowByProvider.get(provider) || "primary";
+    const next = current === "primary" && usage.secondary ? "secondary" : "primary";
+    usageWindowByProvider.set(provider, next);
+    render();
+  });
+  return card;
+}
+
+function createAccountUsageSection() {
+  if (snapshot.hudShowAccountUsage === false) return null;
+  const usage = snapshot.accountUsage;
+  if (!usage || (!accountUsageWindow("codex", usage.codex) && !accountUsageWindow("claude", usage.claude))) return null;
+  const section = document.createElement("div");
+  section.className = "account-usage";
+  const heading = document.createElement("div");
+  heading.className = "account-usage-heading";
+  const dot = document.createElement("span");
+  dot.className = "account-usage-heading-dot";
+  heading.appendChild(dot);
+  const label = document.createElement("span");
+  label.textContent = t("sessionHudAccountUsage");
+  heading.appendChild(label);
+  section.appendChild(heading);
+  const cards = document.createElement("div");
+  cards.className = "account-usage-cards";
+  for (const provider of ["codex", "claude"]) {
+    const card = createAccountUsageCard(provider, usage[provider]);
+    if (card) cards.appendChild(card);
+  }
+  section.appendChild(cards);
+  const divider = document.createElement("div");
+  divider.className = "account-usage-divider";
+  section.appendChild(divider);
+  return section;
+}
+
 function createRowForSession(session, now) {
   const row = document.createElement("div");
   row.className = "row";
@@ -456,6 +568,9 @@ function render() {
   hudEl.replaceChildren();
   hudEl.classList.add("has-pin");
   if (!sessions.length) return;
+
+  const accountUsage = createAccountUsageSection();
+  if (accountUsage) hudEl.appendChild(accountUsage);
 
   const now = Date.now();
   const { expanded, folded } = splitHudLayout(sessions);
